@@ -1,0 +1,21 @@
+{
+  "name": "openreel-sync",
+  "version": "0.1.0",
+  "private": true,
+  "description": "Serveur de synchronisation Yjs (salles, présence, curseurs) pour OpenReel Studio — conçu pour l'offre gratuite de Render.",
+  "license": "MIT",
+  "type": "module",
+  "main": "index.js",
+  "scripts": {
+    "start": "node index.js",
+    "dev": "node --watch index.js"
+  },
+  "dependencies": {
+    "express": "^4.21.2",
+    "lib0": "^0.2.99",
+    "ws": "^8.18.0",
+    "y-protocols": "^1.0.6",
+    "yjs": "^13.6.21"
+  },
+  "engines": { "node": ">=20" }
+}
