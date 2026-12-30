@@ -1,0 +1,26 @@
+# Blueprint Render (offre gratuite) pour le serveur de synchronisation OpenReel Studio.
+# Déploiement : Render Dashboard -> New -> Blueprint -> choisir ce dépôt.
+# Le serveur ne traite aucun fichier média : il ne synchronise que le document Yjs
+# (timeline JSON/CRDT), les curseurs et la présence (quelques Ko par session).
+services:
+  - type: web
+    name: openreel-sync
+    runtime: node
+    plan: free
+    region: frankfurt
+    rootDir: server
+    buildCommand: npm install
+    startCommand: npm start
+    healthCheckPath: /health
+    autoDeploy: true
+    envVars:
+      - key: NODE_VERSION
+        value: "22"
+      # Lister les origines autorisées (séparées par des virgules) :
+      # https://mon-pseudo.github.io,http://localhost:5173
+      # Vide = toutes les origines (pratique pour un fork public).
+      - key: ALLOWED_ORIGINS
+        sync: false
+      # Durée de vie d'une salle en millisecondes (défaut 24 h).
+      - key: ROOM_TTL_MS
+        value: "86400000"
