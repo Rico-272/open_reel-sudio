@@ -3,6 +3,7 @@ import type { EditorPage } from './types/project';
 import { useEditor } from './store/useEditor';
 import { audioEngine } from './engine/AudioEngine';
 import { TopBar } from './components/TopBar';
+import { HomePage } from './components/HomePage';
 import { MediaPage } from './components/MediaPage';
 import { EditPage } from './components/EditPage';
 import { ColorPage } from './components/ColorPage';
@@ -40,7 +41,7 @@ function ColdStartOverlay() {
         <ul className="overlay-steps">
           <li>Le serveur de synchronisation Render (offre gratuite) s’endort après inactivité : le premier appel peut prendre 30 à 60 s. Les suivants sont immédiats.</li>
           <li>Seuls la timeline (JSON/CRDT Yjs) et les curseurs transitent. Vos vidéos ne sont jamais envoyées.</li>
-          <li>L’écran se fermera tout seul dès que la salle sera prête.</li>
+          <li>L’écran se fermera tout seul dès que la salle sera prête{isHostPending ? ' et affichera le code de session à partager' : ''}.</li>
         </ul>
         <Btn variant="ghost" onClick={leaveSession}>Annuler</Btn>
       </div>
@@ -49,15 +50,17 @@ function ColdStartOverlay() {
 }
 
 export default function App() {
+  const screen = useEditor((s) => s.screen);
   const page = useEditor((s) => s.page);
   const setPage = useEditor((s) => s.setPage);
   const session = useEditor((s) => s.session);
 
-  // Raccourcis clavier globaux (hors champs de saisie).
+  // Raccourcis clavier globaux (hors champs de saisie, uniquement dans l'éditeur).
   useEffect(() => {
     const onKey = (e: KeyboardEvent) => {
       if (isTypingTarget(e.target)) return;
       const st = useEditor.getState();
+      if (st.screen !== 'studio') return;
       const mod = e.ctrlKey || e.metaKey;
 
       if (mod && e.key.toLowerCase() === 'z') {
@@ -67,6 +70,11 @@ export default function App() {
       }
       if (mod && e.key.toLowerCase() === 'y') { e.preventDefault(); st.redo(); return; }
       if (mod) return;
+
+      if (['1', '2', '3', '4', '5'].includes(e.key)) {
+        st.setPage(PAGES[Number(e.key) - 1].id);
+        return;
+      }
 
       switch (e.key) {
         case ' ':
@@ -132,6 +140,27 @@ export default function App() {
     }
   };
 
+  const overlays = (
+    <>
+      {session.status === 'connecting' && <ColdStartOverlay />}
+      {session.status === 'error' && session.error && (
+        <div className="toast error" role="alert">
+          <span>Session : {session.error}</span>
+          <button type="button" className="toast-close" onClick={() => useEditor.setState((s) => ({ session: { ...s.session, status: s.session.roomId ? 'idle' : 'error', error: null } }))}>Fermer</button>
+        </div>
+      )}
+    </>
+  );
+
+  if (screen === 'home') {
+    return (
+      <div className="app app-home">
+        <HomePage />
+        {overlays}
+      </div>
+    );
+  }
+
   return (
     <div className="app">
       <TopBar />
@@ -147,19 +176,13 @@ export default function App() {
             onClick={() => setPage(p.id)}
           >
             <span className="page-icon">{p.icon}</span>
-            <span>{p.label}</span>
+            <span className="page-label">{p.label}</span>
           </button>
         ))}
         <span className="tabs-hint muted">Espace : lecture · B : lame · V : sélection · Suppr : supprimer le clip · Ctrl+Z : annuler</span>
       </nav>
 
-      {session.status === 'connecting' && <ColdStartOverlay />}
-      {session.status === 'error' && session.error && (
-        <div className="toast error" role="alert">
-          <span>Session : {session.error}</span>
-          <button type="button" className="toast-close" onClick={() => useEditor.setState((s) => ({ session: { ...s.session, status: s.session.roomId ? 'idle' : 'error', error: null } }))}>Fermer</button>
-        </div>
-      )}
+      {overlays}
     </div>
   );
 }
