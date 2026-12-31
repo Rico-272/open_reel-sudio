@@ -11,13 +11,14 @@ import { FairlightPage } from './components/FairlightPage';
 import { DeliverPage } from './components/DeliverPage';
 import { togglePlayback } from './components/Viewer';
 import { Btn } from './components/controls';
+import { IconFilm, IconScissors, IconColor, IconWave, IconArrowUp, IconExport, IconFullscreen, IconHelp } from './components/Icons';
 
-const PAGES: Array<{ id: EditorPage; label: string; icon: string; title: string }> = [
-  { id: 'media', label: 'Média', icon: '▤', title: 'Rushs locaux, pool du projet, import Resolve' },
-  { id: 'edit', label: 'Montage', icon: '✂', title: 'Timeline multipiste, lame, aimant, inspecteur' },
-  { id: 'color', label: 'Étalonnage', icon: '◐', title: 'Roues Lift/Gamma/Gain, courbes RVB, oscilloscopes' },
-  { id: 'fairlight', label: 'Fairlight', icon: '♪', title: 'Mixeur audio, pan, EQ 3 bandes' },
-  { id: 'deliver', label: 'Livraison', icon: '⬆', title: 'Rendu ffmpeg.wasm et exports pour DaVinci Resolve' },
+const PAGES: Array<{ id: EditorPage; label: string; title: string; accent: string; Icon: (p: { size?: number }) => JSX.Element }> = [
+  { id: 'media', label: 'Média', title: 'Rushs locaux, pool du projet, import Resolve', accent: '#4ea1ff', Icon: IconFilm },
+  { id: 'edit', label: 'Montage', title: 'Timeline multipiste, lame, aimant, inspecteur', accent: '#ff7a1a', Icon: IconScissors },
+  { id: 'color', label: 'Étalonnage', title: 'Roues Lift/Gamma/Gain, courbes RVB, oscilloscopes', accent: '#7c8cff', Icon: IconColor },
+  { id: 'fairlight', label: 'Fairlight', title: 'Mixeur audio, pan, EQ 3 bandes', accent: '#2ecc71', Icon: IconWave },
+  { id: 'deliver', label: 'Livraison', title: 'Rendu ffmpeg.wasm et exports pour DaVinci Resolve', accent: '#ffb020', Icon: IconArrowUp },
 ];
 
 function isTypingTarget(target: EventTarget | null): boolean {
@@ -25,6 +26,13 @@ function isTypingTarget(target: EventTarget | null): boolean {
   if (!el) return false;
   const tag = el.tagName;
   return tag === 'INPUT' || tag === 'TEXTAREA' || tag === 'SELECT' || el.isContentEditable;
+}
+
+function toggleFullscreen(): void {
+  try {
+    if (document.fullscreenElement) void document.exitFullscreen();
+    else void document.documentElement.requestFullscreen();
+  } catch { /* plein écran refusé */ }
 }
 
 /** Écran de chargement pendant le réveil de Render (cold start) ou la connexion. */
@@ -61,6 +69,11 @@ export default function App() {
       if (isTypingTarget(e.target)) return;
       const st = useEditor.getState();
       if (st.screen !== 'studio') return;
+      if (e.key === 'Escape') {
+        // Échap ferme les menus et modales ouverts (les composants concernés écoutent aussi).
+        window.dispatchEvent(new CustomEvent('openreel:escape'));
+        return;
+      }
       const mod = e.ctrlKey || e.metaKey;
 
       if (mod && e.key.toLowerCase() === 'z') {
@@ -167,19 +180,46 @@ export default function App() {
       <main className="app-main">{renderPage()}</main>
 
       <nav className="page-tabs" aria-label="Pages de travail">
-        {PAGES.map((p) => (
-          <button
-            key={p.id}
-            type="button"
-            className={`page-tab ${page === p.id ? 'active' : ''}`}
-            title={p.title}
-            onClick={() => setPage(p.id)}
-          >
-            <span className="page-icon">{p.icon}</span>
-            <span className="page-label">{p.label}</span>
+        <span className="tabs-logo" aria-hidden="true">
+          <svg viewBox="0 0 32 32" width="22" height="22">
+            <defs>
+              <linearGradient id="orTabsGrad" x1="0" y1="0" x2="1" y2="1">
+                <stop offset="0" stopColor="#ffa64d" />
+                <stop offset="0.6" stopColor="#ff5f2e" />
+                <stop offset="1" stopColor="#d946ef" />
+              </linearGradient>
+            </defs>
+            <rect x="1" y="1" width="30" height="30" rx="8" fill="url(#orTabsGrad)" />
+            <circle cx="16" cy="16" r="8.5" fill="none" stroke="rgba(255,255,255,.9)" strokeWidth="1.7" />
+            <circle cx="16" cy="16" r="2.8" fill="#fff" />
+          </svg>
+        </span>
+        <div className="tabs-center">
+          {PAGES.map((p) => (
+            <button
+              key={p.id}
+              type="button"
+              className={`page-tab ${page === p.id ? 'active' : ''}`}
+              style={{ ['--page-accent' as string]: p.accent } as React.CSSProperties}
+              title={p.title}
+              onClick={() => setPage(p.id)}
+            >
+              <span className="page-icon"><p.Icon size={19} /></span>
+              <span className="page-label">{p.label}</span>
+            </button>
+          ))}
+        </div>
+        <div className="tabs-actions">
+          <button type="button" className="tab-action" onClick={() => setPage('deliver')} title="Aller à la page Livraison">
+            <IconExport size={15} /> <span>Exporter</span>
           </button>
-        ))}
-        <span className="tabs-hint muted">Espace : lecture · B : lame · V : sélection · Suppr : supprimer le clip · Ctrl+Z : annuler</span>
+          <button type="button" className="tab-action icon" onClick={toggleFullscreen} title="Plein écran" aria-label="Plein écran">
+            <IconFullscreen size={16} />
+          </button>
+          <button type="button" className="tab-action icon" onClick={() => window.dispatchEvent(new CustomEvent('openreel:help'))} title="Raccourcis clavier et aide" aria-label="Aide">
+            <IconHelp size={16} />
+          </button>
+        </div>
       </nav>
 
       {overlays}
