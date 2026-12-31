@@ -1,4 +1,4 @@
-import React from 'react';
+import React, { useState } from 'react';
 import { useEditor } from '../store/useEditor';
 import { describeAsset, hasLocalFile } from '../engine/mediaLibrary';
 import { audioEngine } from '../engine/AudioEngine';
@@ -6,11 +6,14 @@ import { Viewer } from './Viewer';
 import { Inspector } from './Inspector';
 import { Timeline } from './Timeline';
 import { Btn } from './controls';
+import { IconPlus, IconFilm, IconSearch } from './Icons';
 
 /** Pool média compact (panneau gauche de la page Edit) : glisser-déposer vers la timeline. */
 function MediaPoolCompact() {
   const snapshot = useEditor((s) => s.snapshot);
   const selectedMediaId = useEditor((s) => s.selectedMediaId);
+  const [q, setQ] = useState('');
+  const mediaFiltered = snapshot.media.filter((m) => m.name.toLowerCase().includes(q.trim().toLowerCase()));
 
   const insertAtPlayhead = (mediaId: string) => {
     const st = useEditor.getState();
@@ -28,14 +31,21 @@ function MediaPoolCompact() {
 
   return (
     <aside className="media-bin">
-      <div className="panel-title">Pool média</div>
+      <div className="panel-title">Pool média <span className="bin-count">{snapshot.media.length}</span></div>
       {snapshot.media.length === 0 ? (
-        <p className="muted pad-s">
-          Aucun média. Ouvrez la page <strong>Média</strong> pour charger vos rushs locaux (aucun envoi sur Internet).
-        </p>
+        <div className="bin-empty">
+          <p className="muted">Aucun média dans ce projet. Chargez vos rushs locaux, ils restent sur votre ordinateur.</p>
+          <Btn variant="primary" onClick={() => useEditor.getState().setPage('media')}><IconFilm size={14} /> Importer des médias</Btn>
+        </div>
       ) : (
+        <>
+        <label className="media-search bin-search">
+          <IconSearch size={13} />
+          <input value={q} onChange={(e) => setQ(e.target.value)} placeholder="Filtrer le pool…" aria-label="Filtrer le pool média" />
+        </label>
+        {mediaFiltered.length === 0 && <p className="muted pad-s">Aucun média pour « {q} ».</p>}
         <ul className="bin-list">
-          {snapshot.media.map((m) => {
+          {mediaFiltered.map((m) => {
             const local = hasLocalFile(m.name);
             return (
               <li
@@ -54,11 +64,12 @@ function MediaPoolCompact() {
                 <span className="bin-name">{m.name}</span>
                 <span className="bin-meta muted">{describeAsset(m)}</span>
                 {!local && <span className="bin-offline" title="Fichier local manquant">non chargé</span>}
-                <Btn small variant="ghost" onClick={(e) => { e.stopPropagation(); insertAtPlayhead(m.id); }} title="Insérer à la tête de lecture">＋</Btn>
+                <Btn small variant="ghost" className="bin-add" onClick={(e) => { e.stopPropagation(); insertAtPlayhead(m.id); }} title="Insérer à la tête de lecture" aria-label="Insérer à la tête de lecture"><IconPlus size={13} /></Btn>
               </li>
             );
           })}
         </ul>
+        </>
       )}
       <div className="bin-hint muted">
         Glissez un média sur la timeline ou double-cliquez-le. Reliez les médias « non chargés » via la page Média.

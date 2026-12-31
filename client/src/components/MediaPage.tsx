@@ -17,8 +17,9 @@ import {
   summarizeImport,
   type ImportedTimeline,
 } from '../utils/resolveParser';
-import { formatBytes } from '../utils/format';
+import { formatBytes, formatDuration } from '../utils/format';
 import { Btn, Pill } from './controls';
+import { IconSearch, IconGrid, IconList, IconFilm, IconWave, IconRefresh } from './Icons';
 
 /** Parcours récursif d'un dossier File System Access. */
 async function collectFilesFromDirectory(dir: FileSystemDirectoryHandle): Promise<File[]> {
@@ -58,6 +59,9 @@ export function MediaPage() {
   const [feedback, setFeedback] = useState<ImportFeedback | null>(null);
   const [dragOver, setDragOver] = useState(false);
   const [tick, setTick] = useState(0); // force le rafraîchissement des statuts locaux
+  const [query, setQuery] = useState('');
+  const [sort, setSort] = useState<'name' | 'kind' | 'duration' | 'recent'>('name');
+  const [view, setView] = useState<'grid' | 'list'>('grid');
 
   useEffect(() => { setTick((t) => t + 1); }, [snapshot.media.length]);
 
@@ -178,6 +182,15 @@ export function MediaPage() {
   const selected: MediaAsset | undefined = snapshot.media.find((m) => m.id === selectedMediaId);
   const selectedEntry = selected ? getLocalEntry(selected.name) : undefined;
   const missing = snapshot.media.filter((m) => !hasLocalFile(m.name));
+  const kindRank: Record<string, number> = { video: 0, image: 1, audio: 2 };
+  const visible = snapshot.media
+    .filter((m) => m.name.toLowerCase().includes(query.trim().toLowerCase()))
+    .sort((a, b) => {
+      if (sort === 'name') return a.name.localeCompare(b.name, 'fr', { numeric: true });
+      if (sort === 'kind') return (kindRank[a.kind] ?? 9) - (kindRank[b.kind] ?? 9) || a.name.localeCompare(b.name, 'fr');
+      if (sort === 'duration') return b.duration - a.duration;
+      return b.addedAt - a.addedAt;
+    });
   void tick;
 
   return (
@@ -192,7 +205,7 @@ export function MediaPage() {
         >
           <p>Déposez ici des vidéos, images ou audios, ou :</p>
           <div className="row gap">
-            <Btn variant="primary" disabled={busy} onClick={() => void openDirectory()}>📁 Ouvrir un dossier…</Btn>
+            <Btn variant="primary" disabled={busy} onClick={() => void openDirectory()}><IconFilm size={14} /> Ouvrir un dossier…</Btn>
             <Btn disabled={busy} onClick={() => inputFilesRef.current?.click()}>Choisir des fichiers…</Btn>
           </div>
           <p className="muted small">
@@ -252,14 +265,73 @@ export function MediaPage() {
             hidden
             onChange={(e) => { const files = Array.from(e.target.files || []); e.target.value = ''; void registerAndAdd(files); }}
           />
-          <button type="button" className="btn small" onClick={() => setTick((t) => t + 1)}>Rafraîchir les statuts</button>
+          <button type="button" className="btn small" onClick={() => setTick((t) => t + 1)} title="Vérifier quels fichiers locaux sont chargés"><IconRefresh size={13} /> Rafraîchir</button>
+        </div>
+
+        <div className="media-bin-tools">
+          <label className="media-search">
+            <IconSearch size={14} />
+            <input value={query} onChange={(e) => setQuery(e.target.value)} placeholder="Rechercher un média…" aria-label="Rechercher un média" />
+          </label>
+          <select
+            value={sort}
+            onChange={(e) => setSort(e.target.value as 'name' | 'kind' | 'duration' | 'recent')}
+            aria-label="Trier les médias"
+            title="Trier les médias"
+          >
+            <option value="name">Nom (A → Z)</option>
+            <option value="kind">Type</option>
+            <option value="duration">Durée (plus long)</option>
+            <option value="recent">Ajouté récemment</option>
+          </select>
+          <div className="view-toggle" role="group" aria-label="Mode d'affichage">
+            <button type="button" className={view === 'grid' ? 'active' : ''} onClick={() => setView('grid')} title="Vue grille avec vignettes" aria-label="Vue grille"><IconGrid size={14} /></button>
+            <button type="button" className={view === 'list' ? 'active' : ''} onClick={() => setView('list')} title="Vue liste" aria-label="Vue liste"><IconList size={14} /></button>
+          </div>
         </div>
 
         {snapshot.media.length === 0 ? (
           <p className="muted pad-s">Aucun média au projet. Ouvrez un dossier ou déposez des fichiers à gauche.</p>
+        ) : visible.length === 0 ? (
+          <p className="muted pad-s">Aucun média ne correspond à « {query} ».</p>
+        ) : view === 'grid' ? (
+          <ul className="media-grid">
+            {visible.map((m) => {
+              const local = hasLocalFile(m.name);
+              const entry = getLocalEntry(m.name);
+              return (
+                <li
+                  key={m.id}
+                  className={`media-card ${selectedMediaId === m.id ? 'selected' : ''} ${local ? '' : 'offline'}`}
+                  onClick={() => useEditor.getState().selectMedia(m.id)}
+                  title={m.name}
+                >
+                  <div className="media-thumb">
+                    {local && entry && m.kind === 'video' && <video src={`${entry.url}#t=0.1`} muted preload="metadata" playsInline />}
+                    {local && entry && m.kind === 'image' && <img src={entry.url} alt="" loading="lazy" />}
+                    {local && entry && m.kind === 'audio' && <span className="thumb-audio"><IconWave size={22} /></span>}
+                    {!local && <span className="thumb-missing">à relier</span>}
+                    <span className={`media-kind-badge ${m.kind}`}>{m.kind === 'video' ? 'Vidéo' : m.kind === 'image' ? 'Image' : 'Audio'}</span>
+                    <span className="media-dur">{m.kind === 'image' ? 'fixe' : formatDuration(m.duration)}</span>
+                  </div>
+                  <div className="media-card-body">
+                    <span className="pm-name" title={m.name}>{m.name}</span>
+                    <span className="muted small">{describeAsset(m)}</span>
+                  </div>
+                  <button
+                    type="button"
+                    className="media-card-del"
+                    title="Retirer du projet (le fichier local reste sur le disque)"
+                    aria-label="Retirer du projet"
+                    onClick={(e) => { e.stopPropagation(); useEditor.getState().removeMedia(m.id); }}
+                  >✕</button>
+                </li>
+              );
+            })}
+          </ul>
         ) : (
           <ul className="project-media-list">
-            {snapshot.media.map((m) => {
+            {visible.map((m) => {
               const local = hasLocalFile(m.name);
               return (
                 <li key={m.id} className={`${selectedMediaId === m.id ? 'selected' : ''} ${local ? '' : 'offline'}`} onClick={() => useEditor.getState().selectMedia(m.id)}>
@@ -271,11 +343,7 @@ export function MediaPage() {
                     type="button"
                     className="mini danger"
                     title="Retirer du projet (le fichier local reste sur le disque)"
-                    onClick={(e) => {
-                      e.stopPropagation();
-                      useEditor.getState().removeMedia(m.id);
-                      if (!useEditor.getState().snapshot.media.some((x) => x.id === m.id)) { /* rien */ }
-                    }}
+                    onClick={(e) => { e.stopPropagation(); useEditor.getState().removeMedia(m.id); }}
                   >✕</button>
                 </li>
               );

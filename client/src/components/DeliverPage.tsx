@@ -17,6 +17,7 @@ import {
 } from '../utils/resolveParser';
 import { downloadBlob, downloadText, formatBytes, formatDuration, sanitizeFilename } from '../utils/format';
 import { Btn, Pill, SliderField } from './controls';
+import { IconExport } from './Icons';
 
 type Stage = 'idle' | 'recording' | 'transcoding' | 'done' | 'error';
 
@@ -202,29 +203,16 @@ export function DeliverPage() {
 
   const busy = stage === 'recording' || stage === 'transcoding';
 
+  const stageLabel = stage === 'idle' ? 'en attente' : stage === 'recording' ? 'enregistrement' : stage === 'transcoding' ? 'encodage' : stage === 'done' ? 'terminé' : 'erreur';
+  const stageTone: 'neutral' | 'info' | 'ok' | 'error' = stage === 'error' ? 'error' : stage === 'done' ? 'ok' : stage === 'idle' ? 'neutral' : 'info';
+  const queueKey = stage === 'done' ? 'done' : stage;
+
   return (
     <div className="page deliver-page">
-      <div className="deliver-left">
-        <div className="panel-title">Sortie</div>
-        <div className="deliver-monitor">
-          <canvas ref={canvasRef} className="deliver-canvas" />
-        </div>
-        <div className="deliver-info">
-          <div><span className="muted">Durée</span> {formatDuration(duration)}</div>
-          <div><span className="muted">Format</span> {snapshot.meta.width}×{snapshot.meta.height} · {snapshot.meta.fps} i/s</div>
-          <div><span className="muted">Pistes</span> {snapshot.tracks.filter((t) => t.kind === 'video').length} vidéo · {snapshot.tracks.filter((t) => t.kind === 'audio').length} audio</div>
-          <div><span className="muted">Clips</span> {snapshot.tracks.reduce((n, t) => n + t.clips.length, 0)}</div>
-        </div>
-        {missing.length > 0 && (
-          <div className="feedback warn">
-            ⚠ {missing.length} média(s) local(aux) manquant(s) : {missing.slice(0, 4).join(', ')}{missing.length > 4 ? '…' : ''}. Ils ne seront pas rendus. Reliez-les dans la page Média.
-          </div>
-        )}
-      </div>
-
-      <div className="deliver-right">
+      <aside className="deliver-col deliver-settings">
+        <div className="panel-title">Paramètres de rendu</div>
         <div className="deliver-card">
-          <div className="panel-title">Rendu vidéo (dans le navigateur)</div>
+          <div className="panel-subtitle">Format de sortie</div>
           <div className="format-choice">
             <label className={`format-option ${target === 'mp4' ? 'active' : ''}`}>
               <input type="radio" name="target" checked={target === 'mp4'} onChange={() => setTarget('mp4')} />
@@ -247,35 +235,72 @@ export function DeliverPage() {
           {target === 'mp4' && (
             <SliderField label="Qualité H.264 (CRF — plus bas = meilleur)" value={crf} min={16} max={34} step={1} precision={0} onChange={setCrf} />
           )}
-
           <div className="row gap wrap deliver-actions">
-            <Btn variant="primary" disabled={busy} onClick={() => void startExport()}>
-              {stage === 'recording' ? '● Enregistrement en cours…' : stage === 'transcoding' ? '⏳ Encodage ffmpeg.wasm…' : '⬇ Exporter la vidéo'}
+            <Btn variant="primary" disabled={busy} onClick={() => void startExport()} title="Lancer le rendu temps réel puis l'encodage">
+              <IconExport size={14} />
+              {stage === 'recording' ? 'Enregistrement en cours…' : stage === 'transcoding' ? 'Encodage ffmpeg.wasm…' : 'Exporter la vidéo'}
             </Btn>
             {busy && <Btn variant="danger" onClick={() => { cancelRef.current = true; pushLog('Arrêt demandé…'); }}>Arrêter</Btn>}
-            {resultUrl && stage === 'done' && (
-              <a className="btn small" href={resultUrl} download={resultName}>Retélécharger {resultName} ({formatBytes(resultSize)})</a>
-            )}
           </div>
+          <p className="muted small">
+            L’enregistrement se fait en temps réel (une vidéo de 2 min prend 2 min) : le canvas et le mixage audio sont capturés pendant la lecture, puis ffmpeg.wasm convertit le fichier.
+          </p>
+        </div>
+      </aside>
 
+      <section className="deliver-col deliver-preview">
+        <div className="panel-title">Moniteur de sortie</div>
+        <div className="deliver-monitor">
+          <canvas ref={canvasRef} className="deliver-canvas" />
+        </div>
+        <div className="deliver-info">
+          <div><span className="muted">Durée</span> {formatDuration(duration)}</div>
+          <div><span className="muted">Format</span> {snapshot.meta.width}×{snapshot.meta.height} · {snapshot.meta.fps} i/s</div>
+          <div><span className="muted">Pistes</span> {snapshot.tracks.filter((t) => t.kind === 'video').length} vidéo · {snapshot.tracks.filter((t) => t.kind === 'audio').length} audio</div>
+          <div><span className="muted">Clips</span> {snapshot.tracks.reduce((n, t) => n + t.clips.length, 0)}</div>
+          <div><span className="muted">Média</span> {snapshot.media.length} élément(s) · {snapshot.media.length - missing.length} chargé(s)</div>
+        </div>
+        {missing.length > 0 && (
+          <div className="feedback warn">
+            ⚠ {missing.length} média(s) local(aux) manquant(s) : {missing.slice(0, 4).join(', ')}{missing.length > 4 ? '…' : ''}. Ils ne seront pas rendus. Reliez-les dans la page Média.
+          </div>
+        )}
+      </section>
+
+      <aside className="deliver-col deliver-queue">
+        <div className="panel-title">File de rendu</div>
+        <div className="deliver-card queue-card">
+          <ul className="queue-list">
+            <li className={`queue-item ${queueKey}`}>
+              <span className="queue-dot" />
+              <div className="queue-info">
+                <strong>{baseName}.{target}</strong>
+                <span className="muted small">{formatDuration(duration)} · {snapshot.meta.width}×{snapshot.meta.height} · {snapshot.meta.fps} i/s{target === 'mp4' ? ` · CRF ${crf}` : ''}</span>
+              </div>
+              <Pill tone={stageTone}>{stageLabel}</Pill>
+            </li>
+          </ul>
           {(busy || stage === 'done') && (
             <div className="progress-wrap">
               <div className="progress-bar"><div className="progress-fill" style={{ width: `${Math.round(progress * 100)}%` }} /></div>
               <span className="muted small">{Math.round(progress * 100)} %</span>
             </div>
           )}
-          <p className="muted small">
-            L’enregistrement se fait en temps réel (une vidéo de 2 min prend 2 min) : le canvas et le mixage audio sont capturés pendant la lecture, puis ffmpeg.wasm convertit le fichier.
-          </p>
+          {resultUrl && stage === 'done' && (
+            <a className="btn small queue-download" href={resultUrl} download={resultName}>Retélécharger {resultName} ({formatBytes(resultSize)})</a>
+          )}
+          {stage === 'idle' && (
+            <p className="muted small">Aucun rendu lancé. Choisissez un format à gauche puis « Exporter la vidéo ».</p>
+          )}
         </div>
 
         <div className="deliver-card">
           <div className="panel-title">Timeline pour DaVinci Resolve</div>
-          <div className="row gap wrap">
-            <Btn onClick={exportFcpxml}>Exporter FCPXML (.fcpxml)</Btn>
-            <Btn onClick={exportEdl}>Exporter EDL (.edl)</Btn>
-            <Btn onClick={exportDrp}>Exporter le paquet .drp OpenReel</Btn>
-            <Btn onClick={exportJson}>Exporter le projet JSON</Btn>
+          <div className="resolve-export-grid">
+            <Btn onClick={exportFcpxml} title="Timeline FCPXML 1.10 importable dans Resolve">FCPXML (.fcpxml)</Btn>
+            <Btn onClick={exportEdl} title="Liste de décisions CMX3600">EDL (.edl)</Btn>
+            <Btn onClick={exportDrp} title="Paquet ZIP .openreel.drp : JSON + FCPXML + EDL">Paquet .drp OpenReel</Btn>
+            <Btn onClick={exportJson} title="Projet complet avec étalonnage, courbes et images clés">Projet JSON</Btn>
           </div>
           <p className="muted small">
             Aller-retour : Resolve → Fichier → Exporter → Timeline → FCPXML (ou EDL) → importer ici (page Média) → monter → réexporter FCPXML → Resolve → Fichier → Importer → Timeline.
@@ -287,10 +312,10 @@ export function DeliverPage() {
         </div>
 
         <div className="deliver-card">
-          <div className="panel-title">Journal <Pill tone={stage === 'error' ? 'error' : stage === 'done' ? 'ok' : 'neutral'}>{stage}</Pill></div>
+          <div className="panel-title">Journal</div>
           <pre className="log-box">{logs.length ? logs.join('\n') : 'Aucune opération pour l’instant.'}</pre>
         </div>
-      </div>
+      </aside>
     </div>
   );
 }

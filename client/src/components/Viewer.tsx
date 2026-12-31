@@ -3,7 +3,7 @@ import { useEditor } from '../store/useEditor';
 import { FrameRenderer } from '../engine/WebGLRenderer';
 import { audioEngine } from '../engine/AudioEngine';
 import { formatTimecode } from '../utils/format';
-import { Btn } from './controls';
+import { IconFirst, IconPrev, IconPlay, IconPause, IconNext, IconLast } from './Icons';
 
 /** Bascule lecture / pause, utilisée par le transport et la barre d'espace. */
 export async function togglePlayback(): Promise<void> {
@@ -129,13 +129,13 @@ export function Viewer({ onCanvas, showTransport = true, baseWidth = 960, bypass
       </div>
       {showTransport && (
         <div className="transport">
-          <Btn small variant="ghost" onClick={() => seekBy(-10)} title="Reculer de 10 s">⏪</Btn>
-          <Btn small variant="ghost" onClick={() => seekBy(-1 / meta.fps)} title="Image précédente">◀|</Btn>
-          <Btn small variant="primary" onClick={() => void togglePlayback()} title="Lecture / pause (Espace)">
-            {playing ? '⏸ Pause' : '▶ Lecture'}
-          </Btn>
-          <Btn small variant="ghost" onClick={() => seekBy(1 / meta.fps)} title="Image suivante">|▶</Btn>
-          <Btn small variant="ghost" onClick={() => seekBy(10)} title="Avancer de 10 s">⏩</Btn>
+          <button type="button" className="tp-btn" onClick={() => seekBy(-10)} title="Reculer de 10 secondes" aria-label="Reculer de 10 secondes"><IconFirst size={16} /></button>
+          <button type="button" className="tp-btn" onClick={() => seekBy(-1 / meta.fps)} title="Image précédente" aria-label="Image précédente"><IconPrev size={16} /></button>
+          <button type="button" className="tp-btn play" onClick={() => void togglePlayback()} title="Lecture / pause (Espace)" aria-label={playing ? 'Pause' : 'Lecture'}>
+            {playing ? <IconPause size={20} /> : <IconPlay size={20} />}
+          </button>
+          <button type="button" className="tp-btn" onClick={() => seekBy(1 / meta.fps)} title="Image suivante" aria-label="Image suivante"><IconNext size={16} /></button>
+          <button type="button" className="tp-btn" onClick={() => seekBy(10)} title="Avancer de 10 secondes" aria-label="Avancer de 10 secondes"><IconLast size={16} /></button>
           <span className="transport-tc">{formatTimecode(playhead, meta.fps)}</span>
           <span className="transport-sep">/</span>
           <span className="transport-total">{formatTimecode(duration, meta.fps)}</span>

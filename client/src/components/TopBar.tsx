@@ -2,6 +2,7 @@ import React, { useEffect, useMemo, useRef, useState } from 'react';
 import { useEditor } from '../store/useEditor';
 import { formatTimecode } from '../utils/format';
 import { Btn, Pill } from './controls';
+import { IconUndo, IconRedo, IconLink } from './Icons';
 
 interface MenuEntry {
   label?: string;
@@ -13,10 +14,16 @@ interface MenuEntry {
   separator?: boolean;
 }
 
-function Menu({ label, entries, open, onToggle, onClose }: { label: string; entries: MenuEntry[]; open: boolean; onToggle: () => void; onClose: () => void }) {
+function Menu({ label, entries, open, onToggle, onHover, onClose }: { label: string; entries: MenuEntry[]; open: boolean; onToggle: () => void; onHover: () => void; onClose: () => void }) {
   return (
-    <div className={`menu-root${open ? ' open' : ''}`}>
-      <button type="button" className="menu-trigger" onClick={onToggle} aria-haspopup="true" aria-expanded={open}>
+    <div className={`menu-root${open ? ' open' : ''}`} onMouseEnter={onHover}>
+      <button
+        type="button"
+        className="menu-trigger"
+        aria-haspopup="true"
+        aria-expanded={open}
+        onMouseDown={(e) => { e.preventDefault(); onToggle(); }}
+      >
         {label}
       </button>
       {open && (
@@ -44,8 +51,8 @@ function Menu({ label, entries, open, onToggle, onClose }: { label: string; entr
 }
 
 /**
- * Barre supérieure : identité du projet, timecode, historique, session,
- * et barre de menus classique (Projet, Édition, Affichage, Collaboration, Aide).
+ * Barre supérieure unique : identité, menus compacts (Projet, Édition,
+ * Affichage, Collaboration, Aide), nom du projet, timecode et actions de session.
  */
 export function TopBar() {
   const meta = useEditor((s) => s.snapshot.meta);
@@ -78,8 +85,9 @@ export function TopBar() {
   const [openMenu, setOpenMenu] = useState<string | null>(null);
   const hostAutoShown = useRef<string | null>(null);
 
-  const canUndo = useMemo(() => undoManager.canUndo(), [undoManager, useEditor((s) => s.snapshot)]);
-  const canRedo = useMemo(() => undoManager.canRedo(), [undoManager, useEditor((s) => s.snapshot)]);
+  const snapshot = useEditor((s) => s.snapshot);
+  const canUndo = useMemo(() => undoManager.canUndo(), [undoManager, snapshot]);
+  const canRedo = useMemo(() => undoManager.canRedo(), [undoManager, snapshot]);
 
   // À la création d'une session, l'hôte voit immédiatement le code à transmettre.
   useEffect(() => {
@@ -88,6 +96,21 @@ export function TopBar() {
       setDialogOpen(true);
     }
   }, [session.status, session.isHost, session.roomId]);
+
+  // Échap ferme menus et modales ; le bouton Aide de la barre du bas ouvre l'aide.
+  useEffect(() => {
+    const closeAll = () => { setOpenMenu(null); setDialogOpen(false); setHelpOpen(false); };
+    const onKey = (e: KeyboardEvent) => { if (e.key === 'Escape') closeAll(); };
+    const onHelp = () => setHelpOpen(true);
+    window.addEventListener('keydown', onKey);
+    window.addEventListener('openreel:escape', closeAll as EventListener);
+    window.addEventListener('openreel:help', onHelp as EventListener);
+    return () => {
+      window.removeEventListener('keydown', onKey);
+      window.removeEventListener('openreel:escape', closeAll as EventListener);
+      window.removeEventListener('openreel:help', onHelp as EventListener);
+    };
+  }, []);
 
   const copyInvite = async () => {
     if (!session.inviteUrl) return;
@@ -176,11 +199,18 @@ export function TopBar() {
     {
       label: 'Aide',
       entries: [
-        { label: 'Raccourcis clavier', onClick: () => setHelpOpen(true) },
+        { label: 'Raccourcis clavier', hint: '?', onClick: () => setHelpOpen(true) },
         { label: 'À propos d\'OpenReel Studio', onClick: () => setHelpOpen(true) },
       ],
     },
   ];
+
+  const cycleMenu = (dir: 1 | -1) => {
+    if (!openMenu) return;
+    const idx = menus.findIndex((m) => m.label === openMenu);
+    const next = menus[(idx + dir + menus.length) % menus.length];
+    setOpenMenu(next.label);
+  };
 
   return (
     <header className="topbar">
@@ -204,29 +234,56 @@ export function TopBar() {
           <span className="brand-sub">Studio</span>
         </div>
 
-        <div className="project-name">
-          {editingName ? (
-            <input
-              autoFocus
-              value={meta.name}
-              onChange={(e) => updateMeta({ name: e.target.value })}
-              onBlur={() => setEditingName(false)}
-              onKeyDown={(e) => e.key === 'Enter' && setEditingName(false)}
+        <nav
+          className="menubar"
+          aria-label="Menu principal"
+          onKeyDown={(e) => {
+            if (e.key === 'ArrowRight') { e.preventDefault(); cycleMenu(1); }
+            if (e.key === 'ArrowLeft') { e.preventDefault(); cycleMenu(-1); }
+          }}
+        >
+          {menus.map((m) => (
+            <Menu
+              key={m.label}
+              label={m.label}
+              entries={m.entries}
+              open={openMenu === m.label}
+              onToggle={() => setOpenMenu(openMenu === m.label ? null : m.label)}
+              onHover={() => { if (openMenu && openMenu !== m.label) setOpenMenu(m.label); }}
+              onClose={() => setOpenMenu(null)}
             />
-          ) : (
-            <button type="button" className="ghost-text" title="Renommer le projet" onClick={() => setEditingName(true)}>
-              {meta.name}
-            </button>
-          )}
-          <span className="meta-chip">{meta.width}×{meta.height}</span>
-          <span className="meta-chip">{meta.fps} i/s</span>
+          ))}
+        </nav>
+
+        <div className="topbar-center">
+          <div className="project-name">
+            {editingName ? (
+              <input
+                autoFocus
+                value={meta.name}
+                onChange={(e) => updateMeta({ name: e.target.value })}
+                onBlur={() => setEditingName(false)}
+                onKeyDown={(e) => e.key === 'Enter' && setEditingName(false)}
+              />
+            ) : (
+              <button type="button" className="ghost-text" title="Renommer le projet" onClick={() => setEditingName(true)}>
+                {meta.name}
+              </button>
+            )}
+            <span className="meta-chip">{meta.width}×{meta.height}</span>
+            <span className="meta-chip">{meta.fps} i/s</span>
+          </div>
         </div>
 
         <div className="timecode" title="Timecode de la tête de lecture">{formatTimecode(playhead, meta.fps, true)}</div>
 
         <div className="topbar-actions">
-          <Btn small variant="ghost" disabled={!canUndo} onClick={undo} title="Annuler (Ctrl+Z)">↶ Annuler</Btn>
-          <Btn small variant="ghost" disabled={!canRedo} onClick={redo} title="Rétablir (Ctrl+Y)">↷ Rétablir</Btn>
+          <button type="button" className="icon-btn topbar-ic" disabled={!canUndo} onClick={undo} title="Annuler (Ctrl+Z)" aria-label="Annuler">
+            <IconUndo size={16} />
+          </button>
+          <button type="button" className="icon-btn topbar-ic" disabled={!canRedo} onClick={redo} title="Rétablir (Ctrl+Y)" aria-label="Rétablir">
+            <IconRedo size={16} />
+          </button>
 
           <label className="user-name" title="Votre nom visible par les autres monteurs">
             <span className="user-dot" style={{ background: user.color }} />
@@ -240,7 +297,7 @@ export function TopBar() {
 
           {session.status === 'connected' && (
             <>
-              <button type="button" className="peers" onClick={() => setDialogOpen(true)} title="Participants">
+              <button type="button" className="peers" onClick={() => setDialogOpen(true)} title="Participants et code de session">
                 <span className="peer self" style={{ background: user.color }} title={`${user.name} (vous)`}>
                   {user.name.slice(0, 1).toUpperCase()}
                 </span>
@@ -251,13 +308,13 @@ export function TopBar() {
                 ))}
                 <Pill tone="ok">● en direct</Pill>
               </button>
-              <Btn small onClick={() => setDialogOpen(true)} title="Afficher le code et le lien d'invitation">Code de session</Btn>
+              <Btn small onClick={() => setDialogOpen(true)} title="Afficher le code et le lien d'invitation"><IconLink size={14} /> Code</Btn>
             </>
           )}
 
           {session.status === 'idle' && (
-            <Btn small variant="primary" onClick={() => void createSession()} title="Créer une salle sur le serveur de synchronisation et obtenir un code">
-              Créer une session collaborative
+            <Btn small variant="primary" onClick={() => void createSession()} title="Créer une salle sur le serveur de synchronisation et obtenir un code de session">
+              <IconLink size={14} /> Collaborer
             </Btn>
           )}
 
@@ -269,26 +326,6 @@ export function TopBar() {
           )}
         </div>
       </div>
-
-      <nav className="menubar" aria-label="Menu principal">
-        {menus.map((m) => (
-          <Menu
-            key={m.label}
-            label={m.label}
-            entries={m.entries}
-            open={openMenu === m.label}
-            onToggle={() => setOpenMenu(openMenu === m.label ? null : m.label)}
-            onClose={() => setOpenMenu(null)}
-          />
-        ))}
-        <span className="menubar-status">
-          {session.status === 'connected' ? (
-            <><span className="status-dot live" /> Session {session.roomId} · {peers.length + 1} monteur{peers.length > 0 ? 's' : ''}</>
-          ) : (
-            <><span className="status-dot" /> Projet local — sauvegarde automatique</>
-          )}
-        </span>
-      </nav>
       {openMenu && <div className="menu-backdrop" onClick={() => setOpenMenu(null)} />}
 
       {dialogOpen && session.status === 'connected' && (
@@ -344,6 +381,7 @@ export function TopBar() {
               <li><kbd>Suppr</kbd><span>Supprimer le clip sélectionné</span></li>
               <li><kbd>←</kbd> / <kbd>→</kbd><span>Image par image (Maj : 1 seconde)</span></li>
               <li><kbd>Début</kbd> / <kbd>Fin</kbd><span>Début / fin de la timeline</span></li>
+              <li><kbd>1</kbd> … <kbd>5</kbd><span>Changer de page (Média → Livraison)</span></li>
               <li><kbd>Ctrl</kbd>+<kbd>Z</kbd> / <kbd>Ctrl</kbd>+<kbd>Y</kbd><span>Annuler / rétablir</span></li>
             </ul>
             <div className="modal-actions">

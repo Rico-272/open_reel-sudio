@@ -7,8 +7,12 @@ import { CurveEditor } from './CurveEditor';
 import { ScopesView } from './ScopesView';
 import { Viewer } from './Viewer';
 import { Btn, SliderField } from './controls';
+import { IconColor } from './Icons';
 
 type CurveKey = 'master' | 'r' | 'g' | 'b';
+
+/** Grade neutre de secours affiché quand aucun plan n'est sélectionné (outils grisés). */
+const EMPTY_GRADE: Grade = JSON.parse(JSON.stringify(GRADE_PRESETS[0].grade)) as Grade;
 const CURVE_TABS: Array<{ key: CurveKey; label: string; color: string }> = [
   { key: 'master', label: 'Maître', color: '#e5e7eb' },
   { key: 'r', label: 'Rouge', color: '#ff5c5c' },
@@ -42,25 +46,11 @@ export function ColorPage() {
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [clipId]);
 
-  if (!found) {
-    return (
-      <div className="page color-page empty-page">
-        <div className="empty-card">
-          <h2>Page Étalonnage</h2>
-          <p className="muted">
-            Sélectionnez un plan dans la timeline (page Montage), puis revenez ici : les roues Lift / Gamma / Gain,
-            les courbes RVB et les oscilloscopes s’appliquent au plan sélectionné.
-          </p>
-          <Btn variant="primary" onClick={() => useEditor.getState().setPage('edit')}>Aller à la page Montage</Btn>
-        </div>
-      </div>
-    );
-  }
-
-  const { clip } = found;
-  const grade = clip.grade;
+  const hasClip = !!found;
+  const clip = found?.clip ?? null;
+  const grade: Grade = clip ? clip.grade : EMPTY_GRADE;
   const st = useEditor.getState();
-  const update = (patch: Partial<Grade>) => st.setClipGrade(clip.id, { ...grade, ...patch });
+  const update = (patch: Partial<Grade>) => { if (clip) st.setClipGrade(clip.id, { ...grade, ...patch }); };
 
   const setWheel = (key: 'lift' | 'gamma' | 'gain', value: RGB) => update({ [key]: value } as Partial<Grade>);
   const resetWheel = (key: 'lift' | 'gamma' | 'gain') => {
@@ -72,7 +62,17 @@ export function ColorPage() {
   const activeCurve = CURVE_TABS.find((t) => t.key === curveTab)!;
 
   return (
-    <div className="page color-page">
+    <div className={`page color-page ${hasClip ? '' : 'no-clip'}`}>
+      {!hasClip && (
+        <div className="color-banner" role="status">
+          <span className="color-banner-icon"><IconColor size={17} /></span>
+          <span className="color-banner-text">
+            <strong>Aucun plan sélectionné.</strong> Sélectionnez un plan dans la timeline pour l’étalonner : les outils ci-dessous restent visibles mais grisés.
+          </span>
+          <Btn variant="primary" small onClick={() => st.setPage('edit')}>Aller à Montage</Btn>
+        </div>
+      )}
+      <div className="color-body">
       <div className="color-left">
         <Viewer
           onCanvas={setSourceCanvas}
@@ -81,9 +81,11 @@ export function ColorPage() {
           bypassGrade={compare}
         />
         <div className="color-compare-row">
-          <span className="muted">Plan : <strong>{clip.label || clip.mediaName}</strong> · {clip.duration.toFixed(2)} s</span>
-          <Btn small active={compare} onClick={() => setCompare((c) => !c)} title="Afficher l’image sans étalonnage (avant/après)">
-            {compare ? '◉ Avant (sans étalonnage)' : 'Avant / après'}
+          <span className="muted">
+            {clip ? <>Plan : <strong>{clip.label || clip.mediaName}</strong> · {clip.duration.toFixed(2)} s · {clip.duration > 0 ? 'prêt à étalonner' : ''}</> : 'Aperçu — aucun plan sélectionné'}
+          </span>
+          <Btn small active={compare} disabled={!hasClip} onClick={() => setCompare((c2) => !c2)} title="Afficher l’image sans étalonnage (avant/après)">
+            {compare ? 'Avant (sans étalonnage)' : 'Avant / après'}
           </Btn>
         </div>
         {compare && (
@@ -92,10 +94,10 @@ export function ColorPage() {
         <ScopesView source={sourceCanvas} />
       </div>
 
-      <aside className="color-right">
+      <aside className={`color-right ${hasClip ? '' : 'is-disabled'}`} aria-disabled={!hasClip}>
         <div className="panel-title">
-          Étalonnage — {clip.label || clip.mediaName}
-          <Btn small onClick={() => st.setClipGrade(clip.id, JSON.parse(JSON.stringify(GRADE_PRESETS[0].grade)))}>Tout réinitialiser</Btn>
+          Étalonnage — {clip ? (clip.label || clip.mediaName) : 'aucun plan'}
+          <Btn small disabled={!hasClip} onClick={() => { if (clip) st.setClipGrade(clip.id, JSON.parse(JSON.stringify(GRADE_PRESETS[0].grade))); }}>Tout réinitialiser</Btn>
         </div>
 
         <div className="wheels-row">
@@ -112,7 +114,7 @@ export function ColorPage() {
 
         <div className="color-presets">
           {GRADE_PRESETS.map((p) => (
-            <button key={p.id} type="button" className="preset-btn" onClick={() => st.setClipGrade(clip.id, JSON.parse(JSON.stringify(p.grade)))}>
+            <button key={p.id} type="button" className="preset-btn" disabled={!hasClip} onClick={() => { if (clip) st.setClipGrade(clip.id, JSON.parse(JSON.stringify(p.grade))); }}>
               {p.label}
             </button>
           ))}
@@ -136,6 +138,7 @@ export function ColorPage() {
           </div>
         </div>
       </aside>
+      </div>
     </div>
   );
 }

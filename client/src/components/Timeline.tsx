@@ -5,12 +5,13 @@ import { audioEngine } from '../engine/AudioEngine';
 import { hasLocalFile } from '../engine/mediaLibrary';
 import { formatDuration, formatTimecode, round } from '../utils/format';
 import { Btn } from './controls';
+import { IconEye, IconEyeOff, IconLock, IconMagnet, IconPlus, IconScissors, IconChevronRight } from './Icons';
 
 const HEADER_W = 150;
 const RULER_H = 30;
 
 function rowHeight(kind: 'video' | 'audio'): number {
-  return kind === 'video' ? 62 : 50;
+  return kind === 'video' ? 56 : 48;
 }
 
 function pickStep(zoom: number): number {
@@ -239,22 +240,27 @@ export function Timeline() {
     <section className="timeline-panel">
       <div className="timeline-toolbar">
         <div className="tl-tools">
-          <Btn small active={tool === 'select'} onClick={() => useEditor.getState().setTool('select')} title="Outil sélection (V)">➤ Sélection</Btn>
-          <Btn small active={tool === 'blade'} onClick={() => useEditor.getState().setTool('blade')} title="Outil lame (B) : cliquer un clip pour le couper">✂ Lame</Btn>
-          <label className="checkbox" title="Aimant : cale sur les images et les bords des clips">
-            <input type="checkbox" checked={snap} onChange={(e) => useEditor.getState().setSnap(e.target.checked)} /> Aimant
-          </label>
+          <Btn small active={tool === 'select'} onClick={() => useEditor.getState().setTool('select')} title="Outil sélection (V)"><IconChevronRight size={13} /> Sélection</Btn>
+          <Btn small active={tool === 'blade'} onClick={() => useEditor.getState().setTool('blade')} title="Outil lame (B) : cliquer un clip pour le couper"><IconScissors size={13} /> Lame</Btn>
+          <button type="button" className="tp-toggle" disabled title="Outil Ripple (à venir)">Ripple</button>
+          <button type="button" className="tp-toggle" disabled title="Outil Roll (à venir)">Roll</button>
+          <button type="button" className="tp-toggle" disabled title="Outil Slip (à venir)">Slip</button>
+          <button type="button" className="tp-toggle" disabled title="Outil Slide (à venir)">Slide</button>
+          <button type="button" className={`btn small tp-snap${snap ? ' active' : ''}`} onClick={() => useEditor.getState().setSnap(!snap)} title="Aimant : cale sur les images et les bords des clips" aria-pressed={snap}><IconMagnet size={14} /> Aimant</button>
           {selectedClipId && (
             <Btn small variant="danger" onClick={() => useEditor.getState().removeClip(selectedClipId)} title="Supprimer le clip sélectionné (Suppr)">Supprimer le clip</Btn>
           )}
         </div>
         <div className="tl-meta">
-          <span className="muted">Durée : {formatDuration(duration)}</span>
-          <Btn small onClick={() => zoomAroundPlayhead(0.8)} title="Dézoomer">−</Btn>
-          <span className="zoom-value">{Math.round(zoom)} px/s</span>
-          <Btn small onClick={() => zoomAroundPlayhead(1.25)} title="Zoomer">+</Btn>
-          <Btn small onClick={() => useEditor.getState().addTrack('video')}>+ Piste vidéo</Btn>
-          <Btn small onClick={() => useEditor.getState().addTrack('audio')}>+ Piste audio</Btn>
+          <span className="muted tl-duration">Durée : {formatDuration(duration)}</span>
+          <Btn small onClick={() => useEditor.getState().addTrack('video')} title="Ajouter une piste vidéo"><IconPlus size={12} /> Piste vidéo</Btn>
+          <Btn small onClick={() => useEditor.getState().addTrack('audio')} title="Ajouter une piste audio"><IconPlus size={12} /> Piste audio</Btn>
+          <div className="tl-zoom" title="Zoom de la timeline">
+            <Btn small onClick={() => zoomAroundPlayhead(0.8)} title="Dézoomer" aria-label="Dézoomer">−</Btn>
+            <input type="range" min={10} max={300} step={5} value={Math.round(zoom)} onChange={(e) => useEditor.getState().setZoom(Number(e.target.value))} aria-label="Zoom en pixels par seconde" />
+            <Btn small onClick={() => zoomAroundPlayhead(1.25)} title="Zoomer" aria-label="Zoomer">+</Btn>
+            <span className="zoom-value">{Math.round(zoom)} px/s</span>
+          </div>
         </div>
       </div>
 
@@ -280,18 +286,18 @@ export function Timeline() {
           </div>
 
           {/* Pistes */}
-          {tracks.map((track) => (
+          {tracks.map((track, ti) => (
             <div key={track.id} className={`tl-row ${track.kind}`} style={{ height: rowHeight(track.kind) }}>
               <div className={`tl-header ${selectedTrackId === track.id ? 'selected' : ''}`} style={{ width: HEADER_W }}>
                 <div className="tl-header-name" title={track.name}>
-                  <span className={`track-dot ${track.kind}`} />
-                  {track.name}
+                  <span className={`track-tag ${track.kind}`}>{track.kind === 'video' ? 'V' : 'A'}{tracks.slice(0, ti + 1).filter((x) => x.kind === track.kind).length}</span>
+                  <span className="tl-header-title">{track.name}</span>
                 </div>
                 <div className="tl-header-btns">
-                  <button type="button" className={`mini ${track.muted ? 'on' : ''}`} title="Muet" onClick={() => useEditor.getState().updateTrack(track.id, { muted: !track.muted })}>M</button>
-                  <button type="button" className={`mini ${track.hidden ? 'on' : ''}`} title="Masquer à l’image" onClick={() => useEditor.getState().updateTrack(track.id, { hidden: !track.hidden })}>H</button>
-                  <button type="button" className={`mini ${track.locked ? 'on' : ''}`} title="Verrouiller" onClick={() => useEditor.getState().updateTrack(track.id, { locked: !track.locked })}>L</button>
-                  <button type="button" className="mini danger" title="Supprimer la piste" onClick={() => removeTrack(track)}>✕</button>
+                  <button type="button" className={`mini ${track.muted ? 'on' : ''}`} title={track.muted ? 'Réactiver le son' : 'Couper le son (muet)'} aria-label="Muet" aria-pressed={track.muted} onClick={() => useEditor.getState().updateTrack(track.id, { muted: !track.muted })}>M</button>
+                  <button type="button" className={`mini ${track.hidden ? 'on' : ''}`} title={track.hidden ? 'Afficher à l’image' : 'Masquer à l’image'} aria-label="Visibilité" aria-pressed={track.hidden} onClick={() => useEditor.getState().updateTrack(track.id, { hidden: !track.hidden })}>{track.hidden ? <IconEyeOff size={13} /> : <IconEye size={13} />}</button>
+                  <button type="button" className={`mini ${track.locked ? 'on' : ''}`} title={track.locked ? 'Déverrouiller la piste' : 'Verrouiller la piste'} aria-label="Verrouiller" aria-pressed={track.locked} onClick={() => useEditor.getState().updateTrack(track.id, { locked: !track.locked })}><IconLock size={12} /></button>
+                  <button type="button" className="mini danger" title="Supprimer la piste" aria-label="Supprimer la piste" onClick={() => removeTrack(track)}>✕</button>
                 </div>
               </div>
 
